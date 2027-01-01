@@ -134,3 +134,7 @@ One test checks the generated client with the real TypeScript compiler, so plain
 ```
 npx -y -p typescript@7.1.2 cargo test -- --include-ignored
 ```
+
+## License
+
+[MIT](LICENSE)
