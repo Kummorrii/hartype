@@ -1,0 +1,5 @@
+/target
+
+# HAR files hold live cookies and tokens, so never commit real ones.
+*.har
+!tests/fixtures/*.har
