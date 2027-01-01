@@ -90,7 +90,7 @@ pub fn render_table(endpoints: &BTreeMap<EndpointKey, EndpointStats>) -> String 
 fn is_json(mime_type: &str) -> bool {
     let essence = mime_type.split(';').next().unwrap_or_default();
     let essence = essence.trim().to_ascii_lowercase();
-    essence == "application/json" || essence.ends_with("+json")
+    essence == "application/json" || essence == "text/json" || essence.ends_with("+json")
 }
 
 /// Splits a web address into host and path. The query, the fragment and any
@@ -149,6 +149,7 @@ mod tests {
         assert!(!is_json("text/html"));
         assert!(!is_json("application/jsonp"));
         assert!(!is_json(""));
+        assert!(is_json("text/json"));
     }
 
     #[test]
