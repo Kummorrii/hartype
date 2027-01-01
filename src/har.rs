@@ -1,14 +1,18 @@
 //! Reads a HAR file into Rust structs.
 //!
-//! The structs name only the fields we need. Headers, cookies and bodies are
-//! never stored, so later code can't print them by accident.
+//! The structs name only the fields we need. Headers and cookies are never
+//! stored. Bodies and URLs are, and they can hold secrets, so the structs have
+//! no `Debug`: that way nobody can print a whole one by accident.
 
 use std::fs;
 use std::path::Path;
 
 use anyhow::{Context, Result, anyhow};
 use serde::Deserialize;
+use serde_json::Value;
 use serde_json::error::Category;
+
+use crate::base64;
 
 #[derive(Deserialize)]
 struct Har {
@@ -31,19 +35,37 @@ pub struct Entry {
 pub struct Request {
     pub method: String,
     pub url: String,
+    #[serde(rename = "postData")]
+    pub post_data: Option<Body>,
 }
 
 #[derive(Deserialize)]
 pub struct Response {
     pub status: i64,
     #[serde(default)]
-    pub content: Content,
+    pub content: Body,
 }
 
+/// A request or response body.
 #[derive(Default, Deserialize)]
-pub struct Content {
+pub struct Body {
     #[serde(default, rename = "mimeType")]
     pub mime_type: String,
+    text: Option<String>,
+    encoding: Option<String>,
+}
+
+impl Body {
+    /// The body as JSON, or `None` if it is missing or can't be read.
+    pub fn json(&self) -> Option<Value> {
+        let text = self.text.as_ref()?;
+        match &self.encoding {
+            Some(name) if name.eq_ignore_ascii_case("base64") => {
+                serde_json::from_slice(&base64::decode(text)?).ok()
+            }
+            _ => serde_json::from_str(text).ok(),
+        }
+    }
 }
 
 /// Opens a HAR file and returns its recorded requests.

@@ -26,17 +26,8 @@ pub fn collect(entries: &[Entry]) -> BTreeMap<EndpointKey, EndpointStats> {
     let mut endpoints: BTreeMap<EndpointKey, EndpointStats> = BTreeMap::new();
 
     for entry in entries {
-        if !is_json(&entry.response.content.mime_type) {
+        let Some(key) = endpoint_key(entry) else {
             continue;
-        }
-        let Some((host, path)) = split_url(&entry.request.url) else {
-            continue;
-        };
-
-        let key = EndpointKey {
-            method: entry.request.method.to_ascii_uppercase(),
-            host,
-            path: path_template(&path),
         };
         let stats = endpoints.entry(key).or_default();
         stats.statuses.insert(entry.response.status);
@@ -44,6 +35,20 @@ pub fn collect(entries: &[Entry]) -> BTreeMap<EndpointKey, EndpointStats> {
     }
 
     endpoints
+}
+
+/// Says which endpoint a request belongs to, or `None` if its response isn't
+/// JSON or its address isn't a web address.
+pub fn endpoint_key(entry: &Entry) -> Option<EndpointKey> {
+    if !is_json(&entry.response.content.mime_type) {
+        return None;
+    }
+    let (host, path) = split_url(&entry.request.url)?;
+    Some(EndpointKey {
+        method: entry.request.method.to_ascii_uppercase(),
+        host,
+        path: path_template(&path),
+    })
 }
 
 /// Lays the endpoints out as a text table with aligned columns.
@@ -85,9 +90,9 @@ pub fn render_table(endpoints: &BTreeMap<EndpointKey, EndpointStats>) -> String 
     table
 }
 
-/// True for `application/json` and types ending in `+json`.
+/// True for `application/json`, `text/json` and types ending in `+json`.
 /// Anything after `;`, such as `charset=utf-8`, is ignored.
-fn is_json(mime_type: &str) -> bool {
+pub fn is_json(mime_type: &str) -> bool {
     let essence = mime_type.split(';').next().unwrap_or_default();
     let essence = essence.trim().to_ascii_lowercase();
     essence == "application/json" || essence == "text/json" || essence.ends_with("+json")
@@ -135,6 +140,55 @@ fn is_uuid(segment: &str) -> bool {
         && groups
             .iter()
             .all(|group| group.chars().all(|c| c.is_ascii_hexdigit()))
+}
+
+/// Finds the names in a query, so `?page=2` gives `page`. Values are dropped.
+pub fn query_names(url: &str) -> BTreeSet<String> {
+    let url = url.split('#').next().unwrap_or_default();
+    let Some((_, query)) = url.split_once('?') else {
+        return BTreeSet::new();
+    };
+    query
+        .split('&')
+        // With no `=` there is no name: the whole text could be a token.
+        .filter_map(|pair| pair.split_once('='))
+        .map(|(name, _value)| percent_decode(name))
+        .filter(|name| !name.is_empty() && !is_private_name(name))
+        .collect()
+}
+
+/// Turns `%5B` back into `[` and `+` into a space.
+fn percent_decode(text: &str) -> String {
+    let mut bytes = Vec::new();
+    let mut rest = text.as_bytes();
+    while let Some((&first, after)) = rest.split_first() {
+        rest = after;
+        match (first, after) {
+            (b'+', _) => bytes.push(b' '),
+            (b'%', [high, low, after @ ..]) => match (hex_digit(*high), hex_digit(*low)) {
+                (Some(high), Some(low)) => {
+                    bytes.push(high * 16 + low);
+                    rest = after;
+                }
+                _ => bytes.push(b'%'),
+            },
+            _ => bytes.push(first),
+        }
+    }
+    String::from_utf8_lossy(&bytes).into_owned()
+}
+
+fn hex_digit(character: u8) -> Option<u8> {
+    let digit = char::from(character).to_digit(16)?;
+    u8::try_from(digit).ok()
+}
+
+/// True for names that are really data: IDs and email addresses.
+pub fn is_private_name(name: &str) -> bool {
+    let is_email = name
+        .split_once('@')
+        .is_some_and(|(user, domain)| !user.is_empty() && domain.contains('.'));
+    is_email || is_id(name)
 }
 
 #[cfg(test)]
@@ -189,5 +243,22 @@ mod tests {
         assert_eq!(path_template("/users/12/posts/7"), "/users/{id}/posts/{id}");
         assert_eq!(path_template("/v1/users"), "/v1/users");
         assert_eq!(path_template("/"), "/");
+    }
+
+    #[test]
+    fn query_names_leave_out_values_and_private_names() {
+        let names = query_names("https://a.test/x?page=2&filter%5Bname%5D=b&a+b=1&page=3#f=1");
+        assert_eq!(
+            names,
+            ["a b", "filter[name]", "page"].map(String::from).into()
+        );
+
+        // With no `=`, the text is really a value. An ID or email is private.
+        assert!(query_names("https://a.test/x?token123&12=a&me%40b.test=1&=x").is_empty());
+        assert!(query_names("https://a.test/x").is_empty());
+        assert_eq!(
+            query_names("https://a.test/?50%=1"),
+            ["50%".to_string()].into()
+        );
     }
 }
