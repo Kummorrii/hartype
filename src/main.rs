@@ -1,6 +1,7 @@
 //! Reads the command line and hands the work to the other modules.
 
 mod base64;
+mod diff;
 mod endpoints;
 mod har;
 mod infer;
@@ -9,6 +10,7 @@ mod typescript;
 use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
+use std::process::ExitCode;
 
 use anyhow::{Context, Result, bail};
 use clap::{Parser, Subcommand};
@@ -36,21 +38,59 @@ enum Command {
         #[arg(short, long)]
         output: PathBuf,
     },
+    /// Show what changed in the API between two recordings
+    ///
+    /// Exits with 0 if nothing differs, 1 if something does and 2 on an error.
+    Diff {
+        /// The earlier HAR file
+        old: PathBuf,
+        /// The later HAR file
+        new: PathBuf,
+    },
 }
 
-fn main() -> Result<()> {
+fn main() -> ExitCode {
     let cli = Cli::parse();
+    // For `diff`, 1 already means "something differs", so errors need their own code.
+    let error_code = match cli.command {
+        Command::Diff { .. } => 2,
+        _ => 1,
+    };
 
-    match cli.command {
+    match run(cli.command) {
+        Ok(code) => code,
+        Err(error) => {
+            eprintln!("Error: {error:?}");
+            ExitCode::from(error_code)
+        }
+    }
+}
+
+fn run(command: Command) -> Result<ExitCode> {
+    match command {
         Command::List { file } => {
             let entries = har::read_entries(&file)?;
             let endpoints = endpoints::collect(&entries);
             io::stdout().write_all(endpoints::render_table(&endpoints).as_bytes())?;
         }
         Command::Generate { file, output } => generate(&file, &output)?,
+        Command::Diff { old, new } => return diff(&old, &new),
     }
 
-    Ok(())
+    Ok(ExitCode::SUCCESS)
+}
+
+fn diff(old: &Path, new: &Path) -> Result<ExitCode> {
+    let old = infer::collect(&har::read_entries(old)?);
+    let new = infer::collect(&har::read_entries(new)?);
+    let differences = diff::compare(&old, &new);
+    io::stdout().write_all(diff::render(&differences).as_bytes())?;
+
+    Ok(if differences.is_empty() {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::from(1)
+    })
 }
 
 fn generate(file: &Path, output: &Path) -> Result<()> {
