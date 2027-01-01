@@ -80,6 +80,27 @@ fn makes_one_client_per_host() {
 }
 
 #[test]
+fn ids_with_a_file_ending_share_one_function() {
+    let dir = temp_dir("file-ending");
+    let entry = |id: u32| {
+        format!(
+            r#"{{"request":{{"method":"GET","url":"https://forum.test/t/{id}.json"}},
+            "response":{{"status":200,"content":{{"mimeType":"application/json","text":"{{}}"}}}}}}"#
+        )
+    };
+    let har = dir.join("forum.har");
+    let entries = [entry(12), entry(57)].join(",");
+    fs::write(&har, format!(r#"{{"log":{{"entries":[{entries}]}}}}"#)).unwrap();
+
+    let output = run_generate(&har, &dir.join("client.ts"));
+    let client = fs::read_to_string(dir.join("client.ts")).unwrap();
+
+    assert!(String::from_utf8_lossy(&output.stdout).contains("Wrote 1 endpoint "));
+    assert_contains(&client, "getTByIdJson: (args: { id: string | number })");
+    assert_contains(&client, "\"/t/\" + encodeURIComponent(args.id) + \".json\"");
+}
+
+#[test]
 fn never_writes_secrets_from_the_recording() {
     let fixture = fs::read_to_string(FIXTURE).unwrap();
     assert!(fixture.contains("SECRET"), "the fixture must hold secrets");

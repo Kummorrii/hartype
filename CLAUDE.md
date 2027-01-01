@@ -17,7 +17,7 @@ I'm a second-year IT student and may be new to Rust. After each step, explain th
 ### 1. List endpoints
 - Read the HAR file and give a clear error if it is missing or invalid.
 - Keep only requests whose response is JSON. Skip images, scripts, styles and fonts.
-- Group by method, host and path. Turn ID-like path parts into parameters, so `/users/12` and `/users/57` both become `/users/{id}`. Treat whole numbers and UUIDs as IDs.
+- Group by method, host and path. Turn ID-like path parts into parameters, so `/users/12` and `/users/57` both become `/users/{id}`. Treat whole numbers and UUIDs as IDs, also with a file ending, so `/t/12.json` becomes `/t/{id}.json`.
 - Print method, host, path, status codes seen and number of calls, in a stable sorted order.
 
 ### 2. Generate the client
