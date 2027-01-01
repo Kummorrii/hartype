@@ -121,9 +121,25 @@ fn split_url(url: &str) -> Option<(String, String)> {
 /// Replaces every ID in a path, so `/users/12` becomes `/users/{id}`.
 fn path_template(path: &str) -> String {
     path.split('/')
-        .map(|segment| if is_id(segment) { "{id}" } else { segment })
+        .map(segment_template)
         .collect::<Vec<_>>()
         .join("/")
+}
+
+/// Replaces an ID in one part of a path. An ID can have a file ending, so
+/// `12.json` becomes `{id}.json`. Version numbers like `1.5` stay as they are.
+fn segment_template(segment: &str) -> String {
+    if is_id(segment) {
+        return "{id}".to_string();
+    }
+    match segment.split_once('.') {
+        Some((name, ending)) if is_id(name) && is_file_ending(ending) => format!("{{id}}.{ending}"),
+        _ => segment.to_string(),
+    }
+}
+
+fn is_file_ending(text: &str) -> bool {
+    !text.is_empty() && text.chars().all(|c| c.is_ascii_alphabetic())
 }
 
 /// True for whole numbers and UUIDs.
@@ -243,6 +259,18 @@ mod tests {
         assert_eq!(path_template("/users/12/posts/7"), "/users/{id}/posts/{id}");
         assert_eq!(path_template("/v1/users"), "/v1/users");
         assert_eq!(path_template("/"), "/");
+    }
+
+    #[test]
+    fn an_id_can_have_a_file_ending() {
+        assert_eq!(path_template("/t/12.json"), "/t/{id}.json");
+        assert_eq!(
+            path_template("/t/3f2b8c1e-0000-4000-8000-1234567890ab.json"),
+            "/t/{id}.json"
+        );
+        for path in ["/latest.json", "/v/1.5", "/v/1.5.json", "/t/12.", "/.json"] {
+            assert_eq!(path_template(path), path);
+        }
     }
 
     #[test]

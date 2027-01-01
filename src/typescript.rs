@@ -239,9 +239,16 @@ fn unique(name: String, used: &mut BTreeSet<String>) -> String {
     candidate
 }
 
+/// If a path part is an ID, returns what follows it: nothing, or a file
+/// ending such as `.json`.
+fn after_id(part: &str) -> Option<&str> {
+    part.strip_prefix("{id}")
+        .filter(|ending| ending.is_empty() || ending.starts_with('.'))
+}
+
 /// Names the IDs in a path: `id`, then `id2`, `id3` and so on.
 fn id_names(path: &str) -> Vec<String> {
-    let count = path.split('/').filter(|part| *part == "{id}").count();
+    let count = path.split('/').filter_map(after_id).count();
     (1..=count)
         .map(|number| match number {
             1 => "id".to_string(),
@@ -260,12 +267,12 @@ fn path_expression(path: &str) -> String {
         if index > 0 {
             fixed.push('/');
         }
-        if part == "{id}"
+        if let Some(ending) = after_id(part)
             && let Some(name) = names.next()
         {
             pieces.push(quote(&fixed));
             pieces.push(format!("encodeURIComponent(args.{name})"));
-            fixed.clear();
+            fixed = ending.to_string();
         } else {
             fixed.push_str(part);
         }
@@ -350,6 +357,10 @@ mod tests {
         assert_eq!(
             path_expression("/a/{id}/b/{id}"),
             "\"/a/\" + encodeURIComponent(args.id) + \"/b/\" + encodeURIComponent(args.id2)"
+        );
+        assert_eq!(
+            path_expression("/t/{id}.json"),
+            "\"/t/\" + encodeURIComponent(args.id) + \".json\""
         );
     }
 }
