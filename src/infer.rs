@@ -140,7 +140,7 @@ impl Object {
     }
 
     /// One type that covers every value in the object.
-    fn into_value_type(self) -> Type {
+    pub fn into_value_type(self) -> Type {
         match self {
             Object::Fields(fields) => merge_all(fields.into_values().map(|field| field.ty)),
             Object::Map(ty) => *ty,

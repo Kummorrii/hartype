@@ -282,7 +282,7 @@ fn quote(text: &str) -> String {
 }
 
 /// Leaves simple names bare and puts quotes around all others.
-fn property_name(name: &str) -> String {
+pub fn property_name(name: &str) -> String {
     let simple = |c: char| c.is_ascii_alphanumeric() || c == '_' || c == '$';
     let bare = name.chars().all(simple) && !name.starts_with(|c: char| c.is_ascii_digit());
     if bare && !name.is_empty() {
