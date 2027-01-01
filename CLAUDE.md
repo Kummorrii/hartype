@@ -4,7 +4,7 @@ A Rust command-line tool that turns a HAR file (a browser network recording) int
 
 ## Who you're working with
 
-I'm a second-year IT student and may be new to Rust. After each step, explain the new Rust ideas in plain words, using the code we just wrote. Work on one milestone at a time, then stop so I can run it and ask questions.
+I'm learning Rust through this project. After each step, explain the new Rust ideas in plain words, using the code we just wrote. Work on one milestone at a time, then stop so I can run it and ask questions.
 
 ## Commands
 
